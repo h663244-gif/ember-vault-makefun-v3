@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ember Vault — a volcanic maze game</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #160b08; color: #ffe8cf; font-family: Georgia, 'Times New Roman', serif; }
+  #app { width: 1280px; margin: 0 auto; padding: 8px 14px 6px; }
+  header { display: flex; align-items: baseline; gap: 14px; }
+  h1 { margin: 0; font-size: 30px; letter-spacing: 2px; color: #ffb300; text-shadow: 0 0 14px rgba(255,61,0,.7); }
+  header .tag { color: #d8a878; font-style: italic; font-size: 14px; }
+  #hud { display: flex; gap: 6px; margin: 6px 0; flex-wrap: nowrap; }
+  .pill { background: #241209; border: 1px solid #6b2d12; border-radius: 6px; padding: 4px 7px; font-size: 13px; white-space: nowrap; }
+  .pill b { color: #ffd700; }
+  .lava { font-weight: bold; }
+  .lava.hot { background: #5a0e00; color: #ffd23d; border-color: #ff3d00; }
+  .lava.cool { background: #2b1a05; color: #ff9a4d; }
+  #lava-bar { flex: 1 1 80px; height: 26px; background: #241209; border: 1px solid #6b2d12; border-radius: 6px; overflow: hidden; position: relative; }
+  #lava-bar-fill { height: 100%; width: 10%; }
+  #lava-bar-fill.hot { background: linear-gradient(90deg, #ff3d00, #ffd23d); }
+  #lava-bar-fill.cool { background: linear-gradient(90deg, #7a1e05, #ff8a3d); }
+  #lava-bar span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; letter-spacing: 1px; }
+  #main { display: flex; gap: 12px; }
+  #stage { position: relative; flex: 0 0 872px; }
+  canvas#maze-canvas { width: 872px; height: 560px; display: block; background: #160b08; border: 2px solid #6b2d12; border-radius: 8px; }
+  #side { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  #side h2 { margin: 0; font-size: 15px; letter-spacing: 1px; color: #ffb300; }
+  #minimap { width: 100%; height: 220px; background: #0d0603; border: 1px solid #6b2d12; border-radius: 6px; }
+  #msg { min-height: 34px; font-size: 13px; color: #ffe8cf; background: #241209; border-radius: 6px; padding: 5px 8px; line-height: 1.25; }
+  #exit-state { font-size: 13px; font-weight: bold; padding: 4px 8px; border-radius: 6px; }
+  #exit-state.locked { background: #2b2b2e; color: #c8ccd4; }
+  #exit-state.open { background: #4a3400; color: #ffd700; }
+  .btnrow { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; }
+  button { background: #3a2115; color: #ffe8cf; border: 1px solid #6b2d12; border-radius: 6px; padding: 6px 4px; font-size: 13px; cursor: pointer; font-family: inherit; }
+  button:hover { background: #552a12; border-color: #ff7a00; }
+  #level-bar { display: flex; gap: 4px; align-items: center; }
+  #level-bar button { flex: 1; padding: 4px 2px; font-size: 12px; }
+  #level-bar .lbl { font-size: 12px; color: #d8a878; white-space: nowrap; }
+  #howto { display: none; font-size: 12px; line-height: 1.4; color: #d8a878; background: #241209; padding: 6px 8px; border-radius: 6px; }
+  footer { margin-top: 5px; font-size: 12px; color: #d8a878; }
+  #start-screen { position: absolute; inset: 0; background: rgba(12,5,2,.88); border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; z-index: 5; }
+  #start-screen h2 { font-size: 44px; margin: 0; color: #ffb300; letter-spacing: 3px; }
+  #start-screen p { margin: 0 40px; font-size: 15px; line-height: 1.45; }
+  #start-screen .big { font-size: 17px; padding: 10px 26px; background: #ff3d00; color: #fff; border-color: #ffd23d; font-weight: bold; }
+  #overlay { position: absolute; inset: 0; background: rgba(12,5,2,.85); border-radius: 8px; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; z-index: 6; }
+  #overlay h2 { font-size: 40px; margin: 0; color: #ffd700; }
+  #win-stars { font-size: 30px; color: #ffd700; letter-spacing: 6px; }
+  #win-stats { font-size: 14px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header><h1>EMBER VAULT</h1><span class="tag">A volcanic maze — lava rises, shards unlock the vault.</span></header>
+  <div id="hud">
+    <span class="pill" id="hud-level">Level 1/6 · Cinder Gate</span>
+    <span class="pill">⏱ <b id="hud-time">00:00</b></span>
+    <span class="pill">Moves <b id="hud-moves">0</b></span>
+    <span class="pill">Shards <b id="hud-shards">0/2 ◆</b></span>
+    <span class="pill">Hearts <b id="hud-hearts">♥♥♥</b></span>
+    <span class="pill">Map <b id="hud-map">0%</b></span>
+    <span class="pill">Cooled <b id="hud-cooled">0</b></span>
+    <span class="pill lava cool" id="hud-lava">LAVA FALLING 0s</span>
+    <div id="lava-bar"><div id="lava-bar-fill" class="cool"></div><span>LAVA TIMER</span></div>
+  </div>
+  <div id="main">
+    <div id="stage">
+      <canvas id="maze-canvas" width="872" height="560"></canvas>
+      <div id="start-screen">
+        <h2>EMBER VAULT</h2>
+        <p>Deep in a volcano, six vault chambers wait. Lava channels <b>rise and fall</b> on a timer — cross while they are cool, or cool them for good with a water barrel. Gather every <b>ember shard</b> to unlock the vault EXIT.</p>
+        <p>Arrows / WASD to move · Click a cell to walk there · Space splashes a barrel · H hint · R restart</p>
+        <button class="big" id="btn-start">ENTER THE VAULT</button>
+        <button id="btn-start2">Enter — I have read the rules</button>
+      </div>
+      <div id="overlay">
+        <h2 id="overlay-title">VAULT OPENED</h2>
+        <div id="win-stars">★★★★</div>
+        <p id="win-stats"></p>
+        <p id="overlay-sub"></p>
+        <div><button id="btn-next">Next level</button> <button id="btn-replay">Replay level</button></div>
+      </div>
+    </div>
+    <div id="side">
+      <h2>🗺 EXPLORED MAP — fills as you walk</h2>
+      <canvas id="minimap" width="360" height="220"></canvas>
+      <div id="msg">Collect every ember shard to unlock the vault.</div>
+      <div id="exit-state" class="locked">VAULT LOCKED</div>
+      <div class="btnrow">
+        <button id="btn-splash">💧 Splash (Space)</button>
+        <button id="btn-hint">Hint (H)</button>
+        <button id="btn-restart">Restart (R)</button>
+        <button id="btn-new">New maze (N)</button>
+        <button id="btn-pause">Pause (P)</button>
+        <button id="btn-sound">Sound: on (M)</button>
+      </div>
+      <div id="level-bar">
+        <span class="lbl">Levels:</span>
+        <button data-level="0">1</button><button data-level="1">2</button><button data-level="2">3</button>
+        <button data-level="3">4</button><button data-level="4">5</button><button data-level="5">6</button>
+        <button id="btn-level-prev">◀</button><button id="btn-level-next">▶</button>
+      </div>
+      <button id="btn-how">Show / hide how to play</button>
+      <div id="howto">Lava is HOT (bright, blocked) then COOL (dark crust, walkable) on the timer in the top bar. If lava rises under you, you are scorched back to safe rock and lose a heart. Push a water barrel into lava, or stand beside one and press Space, to cool lava tiles permanently. The minimap starts dark and only explored corridors appear. A wrong turn costs time — the timer never stops.</div>
+    </div>
+  </div>
+  <footer>6 seeded chambers · Kruskal mazes · lava timer · ember shards · water barrels · fog-of-war map · timed &amp; counted runs. Original game, sounds made with WebAudio oscillators.</footer>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
